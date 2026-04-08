@@ -44,8 +44,8 @@ Combining it with **Google Gemini 2.5 Flash** (via the Google GenAI SDK), you ge
 ### 2. Clone and install
 
 ```bash
-git clone https://github.com/koush/financial-agent-india.git
-cd financial-agent-india
+git clone https://github.com/koushik-vistemsetti/From-Numbers-to-Narrative-Generating-Plain-English-Financial-Analysis-using-NLP.git
+cd From-Numbers-to-Narrative-Generating-Plain-English-Financial-Analysis-using-NLP
 
 python -m venv venv
 # On macOS/Linux
