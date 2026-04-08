@@ -1,96 +1,69 @@
 """
-Fetches historical OHLCV candle data from AngelOne SmartAPI.
+Fetches historical OHLCV candle data from Yahoo Finance (yfinance).
 
 Usage:
-    # Default (RELIANCE, 30 days daily)
+    # Default (RELIANCE.NS, 30 days)
     python fetch_data.py
 
     # Specify a stock
-    python fetch_data.py --symbol INFY --token 1594
+    python fetch_data.py --symbol INFY
 """
 
 import argparse
 import sys
-from datetime import datetime, timedelta
+import yfinance as yf
 from typing import Optional
 
-from connect import get_session
-
-
 def fetch_candles(
-    smart_api,
     symbol: str = "RELIANCE",
-    token: str = "2885",
-    exchange: str = "NSE",
-    interval: str = "ONE_DAY",
+    exchange: str = "NS",
+    interval: str = "1d",
     days: int = 30,
 ) -> Optional[list]:
     """
-    Fetch historical candle data for a stock.
-
-    Args:
-        smart_api: Authenticated SmartConnect session
-        symbol: Stock symbol (e.g., "RELIANCE")
-        token: SmartAPI symbol token (e.g., "2885")
-        exchange: Exchange — "NSE" or "BSE"
-        interval: Candle interval — "ONE_MINUTE", "FIVE_MINUTE", "FIFTEEN_MINUTE",
-                  "THIRTY_MINUTE", "ONE_HOUR", "ONE_DAY"
-        days: Number of days of history to fetch
-
-    Returns:
-        List of candle data [timestamp, open, high, low, close, volume]
-        or None if the request failed.
+    Fetch historical candle data for an Indian stock via yfinance.
     """
-    to_date = datetime.now()
-    from_date = to_date - timedelta(days=days)
-
-    params = {
-        "exchange": exchange,
-        "symboltoken": token,
-        "interval": interval,
-        "fromdate": from_date.strftime("%Y-%m-%d 09:15"),
-        "todate": to_date.strftime("%Y-%m-%d 15:30"),
-    }
-
-    print(f"Fetching {days} days of daily data for {symbol}...")
-
+    ticker = f"{symbol}.{exchange}"
+    print(f"Fetching {days} days of data for {ticker} via yfinance...")
+    
     try:
-        response = smart_api.getCandleData(params)
+        # Some yfinance calls like .history() return a pandas DataFrame
+        data = yf.Ticker(ticker).history(period=f"{days}d", interval=interval)
     except Exception as e:
-        print(f"API call failed: {e}")
+        print(f"yfinance failed: {e}")
         return None
-
-    if response is None:
-        print("Got empty response from SmartAPI. Check your symbol token.")
+        
+    if data.empty:
+        print("No data found. Is the symbol correct and traded on NSE?")
         return None
-
-    if response.get("status") is False:
-        print(f"API error: {response.get('message', 'Unknown error')}")
-        return None
-
-    candles = response.get("data")
-    if not candles:
-        print("No candle data returned. The symbol token might be wrong,")
-        print("or the market might be closed for the requested period.")
-        return None
-
+        
+    candles = []
+    for index, row in data.iterrows():
+        # index is a pandas Timestamp
+        date_str = str(index.date()) + "T00:00:00+05:30"
+        candles.append([
+            date_str,
+            float(row['Open']),
+            float(row['High']),
+            float(row['Low']),
+            float(row['Close']),
+            int(row['Volume'])
+        ])
+        
     return candles
-
 
 def print_candles(candles: list, symbol: str) -> None:
     """Print candle data as a clean table."""
     header = f"{'Date':<12} {'Open':>10} {'High':>10} {'Low':>10} {'Close':>10} {'Volume':>12}"
-    separator = "─" * len(header)
+    separator = "-" * len(header)
 
-    print(f"\n{symbol} — Daily OHLCV ({len(candles)} candles)\n")
+    print(f"\n{symbol} - Daily OHLCV ({len(candles)} candles)\n")
     print(header)
     print(separator)
 
     for candle in candles:
         # candle format: [timestamp, open, high, low, close, volume]
-        ts = candle[0]
-        # Parse the timestamp — SmartAPI returns "2025-01-15T00:00:00+05:30" format
-        date_str = ts[:10] if isinstance(ts, str) else str(ts)[:10]
+        date_str = str(candle[0])[:10]
         open_p = candle[1]
         high_p = candle[2]
         low_p = candle[3]
@@ -102,16 +75,13 @@ def print_candles(candles: list, symbol: str) -> None:
             f"{low_p:>10.2f} {close_p:>10.2f} {volume:>12,}"
         )
 
-
 def main():
-    parser = argparse.ArgumentParser(description="Fetch stock candle data from AngelOne")
+    parser = argparse.ArgumentParser(description="Fetch stock candle data from yfinance")
     parser.add_argument("--symbol", default="RELIANCE", help="Stock symbol (default: RELIANCE)")
-    parser.add_argument("--token", default="2885", help="SmartAPI symbol token (default: 2885)")
     parser.add_argument("--days", type=int, default=30, help="Days of history (default: 30)")
     args = parser.parse_args()
 
-    smart_api = get_session()
-    candles = fetch_candles(smart_api, symbol=args.symbol, token=args.token, days=args.days)
+    candles = fetch_candles(symbol=args.symbol, days=args.days)
 
     if candles:
         print_candles(candles, args.symbol)
@@ -119,7 +89,6 @@ def main():
     else:
         print("Failed to fetch data.")
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()
